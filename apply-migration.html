@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Migration anwenden</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+        button {
+            background: #10b981;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 500;
+        }
+        button:hover {
+            background: #059669;
+        }
+        button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+        }
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 6px;
+            display: none;
+        }
+        .status.success {
+            background: #d1fae5;
+            color: #065f46;
+            display: block;
+        }
+        .status.error {
+            background: #fee2e2;
+            color: #991b1b;
+            display: block;
+        }
+        .status.info {
+            background: #dbeafe;
+            color: #1e40af;
+            display: block;
+        }
+        pre {
+            background: #f9fafb;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Admin-Policies Migration anwenden</h1>
+        <p>Diese Seite wendet die Migration an, die die Admin-Policies für Zeiteinträge und Bereitschaftsdienste hinzufügt.</p>
+
+        <button id="applyBtn" onclick="applyMigration()">Migration jetzt anwenden</button>
+
+        <div id="status" class="status"></div>
+    </div>
+
+    <script type="module">
+        import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4';
+
+        const supabaseUrl = 'https://atjzisihtfzsozvpfxkz.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0anppc2lodGZ6c296dnBmeGt6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI1ODcxOTgsImV4cCI6MjA4ODE2MzE5OH0.lIEzzkcx-pZCFiUVOPuLCyI-pD_jqCJsh6O7Nt-v9qI';
+
+        const supabase = createClient(supabaseUrl, supabaseKey);
+
+        const migrationSQL = `-- Add admin policies for time_entries
+CREATE POLICY "Admins can view all time entries"
+  ON time_entries FOR SELECT
+  TO authenticated
+  USING (
+    COALESCE(
+      (auth.jwt()->'app_metadata'->>'is_admin')::boolean,
+      false
+    ) = true
+  );
+
+CREATE POLICY "Admins can insert all time entries"
+  ON time_entries FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    COALESCE(
+      (auth.jwt()->'app_metadata'->>'is_admin')::boolean,
+      false
+    ) = true
+  );
+
+CREATE POLICY "Admins can update all time entries"
+  ON time_entries FOR UPDATE
+  TO authenticated
+  USING (
+    COALESCE(
+      (auth.jwt()->'app_metadata'->>'is_admin')::boolean,
+      false
+    ) = true
+  )
+  WITH CHECK (
+    COALESCE(
+      (auth.jwt()->'app_metadata'->>'is_admin')::boolean,
+      false
+    ) = true
+  );
+
+CREATE POLICY "Admins can delete all time entries"
+  ON time_entries FOR DELETE
+  TO authenticated
+  USING (
+    COALESCE(
+      (auth.jwt()->'app_metadata'->>'is_admin')::boolean,
+      false
+    ) = true
+  );
+
+-- Add admin policies for on_call_duties
+CREATE POLICY "Admins can view all on call duties"
+  ON on_call_duties FOR SELECT
+  TO authenticated
+  USING (
+    COALESCE(
+      (auth.jwt()->'app_metadata'->>'is_admin')::boolean,
+      false
+    ) = true
+  );
+
+CREATE POLICY "Admins can insert all on call duties"
+  ON on_call_duties FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    COALESCE(
+      (auth.jwt()->'app_metadata'->>'is_admin')::boolean,
+      false
+    ) = true
+  );
+
+CREATE POLICY "Admins can update all on call duties"
+  ON on_call_duties FOR UPDATE
+  TO authenticated
+  USING (
+    COALESCE(
+      (auth.jwt()->'app_metadata'->>'is_admin')::boolean,
+      false
+    ) = true
+  )
+  WITH CHECK (
+    COALESCE(
+      (auth.jwt()->'app_metadata'->>'is_admin')::boolean,
+      false
+    ) = true
+  );
+
+CREATE POLICY "Admins can delete all on call duties"
+  ON on_call_duties FOR DELETE
+  TO authenticated
+  USING (
+    COALESCE(
+      (auth.jwt()->'app_metadata'->>'is_admin')::boolean,
+      false
+    ) = true
+  );`;
+
+        window.applyMigration = async function() {
+            const btn = document.getElementById('applyBtn');
+            const status = document.getElementById('status');
+
+            btn.disabled = true;
+            status.className = 'status info';
+            status.textContent = 'Migration wird angewendet...';
+
+            try {
+                // Try using the REST API directly
+                const response = await fetch(`${supabaseUrl}/rest/v1/rpc/exec_sql`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'apikey': supabaseKey,
+                        'Authorization': `Bearer ${supabaseKey}`
+                    },
+                    body: JSON.stringify({ query: migrationSQL })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                status.className = 'status success';
+                status.innerHTML = '<strong>✓ Migration erfolgreich angewendet!</strong><br>Sie können diese Seite jetzt schließen und die Zeiteinträge löschen.';
+            } catch (err) {
+                status.className = 'status error';
+                status.innerHTML = `
+                    <strong>So wenden Sie die Migration an:</strong><br><br>
+                    <ol style="text-align: left; padding-left: 20px;">
+                        <li>Kopieren Sie den SQL-Code unten (Klick in die Box, dann Strg+A, Strg+C)</li>
+                        <li>Kontaktieren Sie Ihren Supabase-Administrator</li>
+                        <li>Lassen Sie den Code im Supabase SQL Editor ausführen</li>
+                    </ol>
+                    <br>
+                    <strong>SQL-Code zum Kopieren:</strong>
+                    <pre style="text-align: left;">${migrationSQL}</pre>
+                    <br>
+                    <em style="font-size: 12px;">Technischer Fehler: ${err.message}</em>
+                `;
+            } finally {
+                btn.disabled = false;
+            }
+        };
+    </script>
+</body>
+</html>
